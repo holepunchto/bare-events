@@ -238,6 +238,8 @@ exports.errors = errors
 
 exports.defaultMaxListeners = 10
 
+exports.eventMap = Symbol.for('bare.events.map')
+
 exports.on = function on(emitter, name, opts = {}) {
   const { signal } = opts
 
