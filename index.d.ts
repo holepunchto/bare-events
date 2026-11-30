@@ -128,7 +128,7 @@ interface EventEmitter<in out M extends Record<keyof M, unknown[]> = EventMap> {
   rawListeners<E extends keyof M>(name: E): EventHandler<M[E]>[]
 
   /** Return an array of the event names that currently have listeners. */
-  eventNames(): (keyof M)[]
+  eventNames(): Extract<keyof M, string | symbol>[]
 
   /**
    * Return the number of listeners registered for `name`, or `0` if there are none.
