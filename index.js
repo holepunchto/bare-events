@@ -1,5 +1,13 @@
 const errors = require('./lib/errors')
 
+class EventListenerEntry {
+  constructor(fn, once) {
+    this.fn = fn
+    this.once = once
+    this.fired = false
+  }
+}
+
 class EventListener {
   constructor() {
     this.list = []
@@ -8,29 +16,40 @@ class EventListener {
 
   append(ctx, name, fn, once) {
     this.count++
+    ctx._newListener(name, fn)
     ctx.emit('newListener', name, fn) // Emit BEFORE adding
-    this.list.push([fn, once, false])
+
+    const l = new EventListenerEntry(fn, once)
+
+    if (this.list.length === 0) this.list = [l]
+    else this.list.push(l)
   }
 
   prepend(ctx, name, fn, once) {
     this.count++
+    ctx._newListener(name, fn)
     ctx.emit('newListener', name, fn) // Emit BEFORE adding
-    this.list.unshift([fn, once, false])
+
+    const l = new EventListenerEntry(fn, once)
+
+    if (this.list.length === 0) this.list = [l]
+    else this.list.unshift(l)
   }
 
   remove(ctx, name, fn) {
     for (let i = this.list.length - 1; i >= 0; i--) {
-      if (this.list[i][0] === fn) return this.removeAt(ctx, name, i)
+      if (this.list[i].fn === fn) return this.removeAt(ctx, name, i)
     }
   }
 
   removeAt(ctx, name, i) {
-    const fn = this.list[i][0]
+    const fn = this.list[i].fn
 
     this.list.splice(i, 1)
 
     if (this.count === 1) delete ctx._events[name]
 
+    ctx._removeListener(name, fn)
     ctx.emit('removeListener', name, fn) // Emit AFTER removing
 
     this.count--
@@ -43,7 +62,8 @@ class EventListener {
     if (this.count === list.length) delete ctx._events[name]
 
     for (let i = list.length - 1; i >= 0; i--) {
-      ctx.emit('removeListener', name, list[i][0]) // Emit AFTER removing
+      ctx._removeListener(name, list[i].fn)
+      ctx.emit('removeListener', name, list[i].fn) // Emit AFTER removing
     }
 
     this.count -= list.length
@@ -55,12 +75,12 @@ class EventListener {
     for (let i = 0, n = list.length; i < n; i++) {
       const l = list[i]
 
-      if (l[1] === true) {
+      if (l.once) {
         // A reentrant emit may already have fired this listener, in which case
         // it must not be fired again.
-        if (l[2] === true) continue
+        if (l.fired) continue
 
-        l[2] = true
+        l.fired = true
 
         // Remove this entry, rather than the first one with the same listener,
         // as the same listener may have been added more than once.
@@ -69,7 +89,7 @@ class EventListener {
         if (j !== -1) this.removeAt(ctx, name, j)
       }
 
-      Reflect.apply(l[0], ctx, args)
+      Reflect.apply(l.fn, ctx, args)
     }
 
     return list.length > 0
@@ -115,8 +135,12 @@ function throwUnhandledError(...args) {
 
 module.exports = exports = class EventEmitter {
   constructor() {
-    this._events = Object.create(null)
+    this._events = undefined
   }
+
+  _newListener(name, fn) {}
+
+  _removeListener(name, fn) {}
 
   addListener(name, fn) {
     return appendListener(this, name, fn, false)
@@ -163,13 +187,13 @@ module.exports = exports = class EventEmitter {
   listeners(name) {
     if (this._events === undefined) return []
     const e = this._events[name]
-    return e === undefined ? [] : e.list.map((l) => l[0])
+    return e === undefined ? [] : e.list.map((l) => l.fn)
   }
 
   rawListeners(name) {
     if (this._events === undefined) return []
     const e = this._events[name]
-    return e === undefined ? [] : e.list.map((l) => l[0])
+    return e === undefined ? [] : e.list.map((l) => l.fn)
   }
 
   eventNames() {
