@@ -29,13 +29,15 @@ declare class EventEmitterError extends Error {
   static UNHANDLED_ERROR(cause: Error, msg?: string): EventEmitterError
 }
 
+declare const eventMap: unique symbol
+
 /**
  * An emitter of named events to which listener functions can be attached, closely mirroring
  * Node.js's `EventEmitter`.
  */
 interface EventEmitter<in out M extends Record<keyof M, unknown[]> = EventMap> {
-  /** The event map of the emitter, for type inference only. It is never set at runtime. */
-  readonly [EventEmitter.eventMap]?: M
+  /** The event map of the emitter, for type inference only. It never exists at runtime. */
+  readonly [eventMap]?: M
 
   /**
    * Add `fn` as a listener for `name`, called on every subsequent emit. Returns `this` for
@@ -237,9 +239,6 @@ declare namespace EventEmitter {
 
   /** The default max-listeners value used by `getMaxListeners()`. */
   export let defaultMaxListeners: number
-
-  /** The key of the event map on the emitter type, used only for type inference. */
-  export const eventMap: unique symbol
 
   export { EventEmitter, EventEmitterError as errors, EventMap, EventHandler }
 }
