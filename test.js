@@ -79,6 +79,25 @@ test('listener removal hook runs before the remove listener event', (t) => {
   ])
 })
 
+test('a subclass can have an _events field of its own', (t) => {
+  t.plan(2)
+
+  class Emitter extends EventEmitter {
+    constructor() {
+      super()
+
+      this._events = Object.freeze({})
+    }
+  }
+
+  const emitter = new Emitter()
+
+  emitter.on('foo', () => t.pass('listener called'))
+  emitter.emit('foo')
+
+  t.alike(emitter._events, {})
+})
+
 test('add new listener during emit', (t) => {
   const emitter = new EventEmitter()
   const fired = []
