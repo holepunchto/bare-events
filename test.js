@@ -20,6 +20,65 @@ test('new listener event fires before adding', (t) => {
   t.alike(fired, [1, 2])
 })
 
+test('listener hook runs before the new listener event', (t) => {
+  const seen = []
+
+  class Emitter extends EventEmitter {
+    _newListener(name, fn) {
+      seen.push(['hook', name, fn])
+    }
+  }
+
+  const emitter = new Emitter()
+  const fn = () => {}
+
+  emitter.on('newListener', (name) => seen.push(['event', name]))
+
+  seen.length = 0
+
+  emitter.on('hello', fn)
+  emitter.prependOnceListener('world', fn)
+
+  t.alike(seen, [
+    ['hook', 'hello', fn],
+    ['event', 'hello'],
+    ['hook', 'world', fn],
+    ['event', 'world']
+  ])
+})
+
+test('listener removal hook runs before the remove listener event', (t) => {
+  const seen = []
+
+  class Emitter extends EventEmitter {
+    _removeListener(name, fn) {
+      seen.push(['hook', name, fn, this.listenerCount(name)])
+    }
+  }
+
+  const emitter = new Emitter()
+  const fn = () => {}
+
+  emitter.on('removeListener', (name) => seen.push(['event', name]))
+
+  emitter.on('hello', fn)
+  emitter.once('world', fn)
+  emitter.on('foo', fn)
+
+  emitter.off('hello', fn)
+  emitter.emit('world')
+  emitter.removeAllListeners('foo')
+
+  t.alike(seen, [
+    ['hook', 'hello', fn, 0],
+    ['event', 'hello'],
+    ['hook', 'world', fn, 0],
+    ['event', 'world'],
+    ['hook', 'foo', fn, 0],
+    ['event', 'foo']
+  ])
+})
+
 test('add new listener during emit', (t) => {
   const emitter = new EventEmitter()
   const fired = []
