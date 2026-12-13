@@ -1,6 +1,6 @@
 const errors = require('./lib/errors')
 
-const kEvents = Symbol('bare.events.listeners')
+const EVENTS = Symbol('bare.events.listeners')
 
 class EventListenerEntry {
   constructor(fn, once) {
@@ -49,7 +49,7 @@ class EventListener {
 
     this.list.splice(i, 1)
 
-    if (this.count === 1) delete ctx[kEvents][name]
+    if (this.count === 1) delete ctx[EVENTS][name]
 
     ctx._removeListener(name, fn)
     ctx.emit('removeListener', name, fn) // Emit AFTER removing
@@ -61,7 +61,7 @@ class EventListener {
     const list = [...this.list]
     this.list = []
 
-    if (this.count === list.length) delete ctx[kEvents][name]
+    if (this.count === list.length) delete ctx[EVENTS][name]
 
     for (let i = list.length - 1; i >= 0; i--) {
       ctx._removeListener(name, list[i].fn)
@@ -99,22 +99,22 @@ class EventListener {
 }
 
 function appendListener(ctx, name, fn, once) {
-  if (ctx[kEvents] === undefined) ctx[kEvents] = Object.create(null)
-  const e = ctx[kEvents][name] || (ctx[kEvents][name] = new EventListener())
+  if (ctx[EVENTS] === undefined) ctx[EVENTS] = Object.create(null)
+  const e = ctx[EVENTS][name] || (ctx[EVENTS][name] = new EventListener())
   e.append(ctx, name, fn, once)
   return ctx
 }
 
 function prependListener(ctx, name, fn, once) {
-  if (ctx[kEvents] === undefined) ctx[kEvents] = Object.create(null)
-  const e = ctx[kEvents][name] || (ctx[kEvents][name] = new EventListener())
+  if (ctx[EVENTS] === undefined) ctx[EVENTS] = Object.create(null)
+  const e = ctx[EVENTS][name] || (ctx[EVENTS][name] = new EventListener())
   e.prepend(ctx, name, fn, once)
   return ctx
 }
 
 function removeListener(ctx, name, fn) {
-  if (ctx[kEvents] === undefined) return ctx
-  const e = ctx[kEvents][name]
+  if (ctx[EVENTS] === undefined) return ctx
+  const e = ctx[EVENTS][name]
   if (e !== undefined) e.remove(ctx, name, fn)
   return ctx
 }
@@ -137,7 +137,7 @@ function throwUnhandledError(...args) {
 
 module.exports = exports = class EventEmitter {
   constructor() {
-    this[kEvents] = undefined
+    this[EVENTS] = undefined
   }
 
   _newListener(name, fn) {}
@@ -177,35 +177,35 @@ module.exports = exports = class EventEmitter {
   }
 
   emit(name, ...args) {
-    if (name === 'error' && (this[kEvents] === undefined || this[kEvents].error === undefined)) {
+    if (name === 'error' && (this[EVENTS] === undefined || this[EVENTS].error === undefined)) {
       throwUnhandledError(...args)
     }
 
-    if (this[kEvents] === undefined) return false
-    const e = this[kEvents][name]
+    if (this[EVENTS] === undefined) return false
+    const e = this[EVENTS][name]
     return e === undefined ? false : e.emit(this, name, ...args)
   }
 
   listeners(name) {
-    if (this[kEvents] === undefined) return []
-    const e = this[kEvents][name]
+    if (this[EVENTS] === undefined) return []
+    const e = this[EVENTS][name]
     return e === undefined ? [] : e.list.map((l) => l.fn)
   }
 
   rawListeners(name) {
-    if (this[kEvents] === undefined) return []
-    const e = this[kEvents][name]
+    if (this[EVENTS] === undefined) return []
+    const e = this[EVENTS][name]
     return e === undefined ? [] : e.list.map((l) => l.fn)
   }
 
   eventNames() {
-    if (this[kEvents] === undefined) return []
-    return Reflect.ownKeys(this[kEvents])
+    if (this[EVENTS] === undefined) return []
+    return Reflect.ownKeys(this[EVENTS])
   }
 
   listenerCount(name) {
-    if (this[kEvents] === undefined) return 0
-    const e = this[kEvents][name]
+    if (this[EVENTS] === undefined) return 0
+    const e = this[EVENTS][name]
     return e === undefined ? 0 : e.list.length
   }
 
@@ -218,16 +218,16 @@ module.exports = exports = class EventEmitter {
   }
 
   removeAllListeners(name) {
-    if (this[kEvents] === undefined) return this
+    if (this[EVENTS] === undefined) return this
 
     if (arguments.length === 0) {
-      for (const key of Reflect.ownKeys(this[kEvents])) {
+      for (const key of Reflect.ownKeys(this[EVENTS])) {
         if (key === 'removeListener') continue
         this.removeAllListeners(key)
       }
       this.removeAllListeners('removeListener')
     } else {
-      const e = this[kEvents][name]
+      const e = this[EVENTS][name]
       if (e !== undefined) e.removeAll(this, name)
     }
     return this
