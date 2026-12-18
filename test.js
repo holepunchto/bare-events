@@ -1,3 +1,4 @@
+// Modified 2026-12-18: exercise exceptional and reentrant listener notifications.
 const test = require('brittle')
 const uncaughts = require('uncaughts')
 const AbortController = require('bare-abort-controller')
@@ -1568,3 +1569,102 @@ function createSignal() {
     }
   }
 }
+
+test('failed listener notifications leave no reserved events', (t) => {
+  for (const method of [
+    'on',
+    'once',
+    'addListener',
+    'addOnceListener',
+    'prependListener',
+    'prependOnceListener'
+  ]) {
+    for (const hook of [false, true]) {
+      const failure = new Error('notification failed')
+      let shouldThrow = true
+      class Emitter extends EventEmitter {
+        _newListener(name) {
+          if (hook && shouldThrow && name === 'value') throw failure
+        }
+      }
+      const emitter = new Emitter()
+      if (!hook) {
+        emitter.on('newListener', (name) => {
+          if (name === 'value') throw failure
+        })
+      }
+      t.exception(() => emitter[method]('value', () => {}), failure)
+      emitter.removeAllListeners('newListener')
+      shouldThrow = false
+      t.alike(emitter.eventNames(), [])
+      const listener = () => {}
+      emitter.on('value', listener)
+      emitter.off('value', listener)
+      t.alike(emitter.eventNames(), [])
+    }
+  }
+})
+
+test('nested removal notifications remove the final event entry', (t) => {
+  const emitter = new EventEmitter()
+  const a = () => {}
+  const b = () => {}
+  emitter.on('value', a).on('value', b)
+  emitter.on('removeListener', (name) => {
+    if (name === 'value') emitter.off('value', b)
+  })
+  emitter.off('value', a)
+  t.is(emitter.listenerCount('value'), 0)
+  t.alike(emitter.eventNames(), ['removeListener'])
+})
+
+test('a failed registration preserves reentrant listeners', (t) => {
+  const emitter = new EventEmitter()
+  const failure = new Error('new listener failed')
+  const kept = () => {}
+  emitter.once('newListener', (name) => {
+    if (name === 'value') {
+      emitter.on(name, kept)
+      throw failure
+    }
+  })
+  t.exception(() => emitter.on('value', () => {}), failure)
+  t.alike(emitter.listeners('value'), [kept])
+  emitter.off('value', kept)
+  t.alike(emitter.eventNames(), [])
+})
+
+test('a throwing removal hook leaves the remaining count accurate', (t) => {
+  const failure = new Error('removal failed')
+  let shouldThrow = true
+  class Emitter extends EventEmitter {
+    _removeListener(name) {
+      if (shouldThrow && name === 'value') throw failure
+    }
+  }
+  const emitter = new Emitter()
+  const a = () => {}
+  const b = () => {}
+  emitter.on('value', a).on('value', b)
+  t.exception(() => emitter.off('value', a), failure)
+  t.alike(emitter.listeners('value'), [b])
+  shouldThrow = false
+  emitter.off('value', b)
+  t.alike(emitter.eventNames(), [])
+})
+
+test('a throwing bulk-removal notification rolls back a pending registration', (t) => {
+  const emitter = new EventEmitter()
+  const failure = new Error('bulk removal failed')
+  emitter.on('value', () => {}).on('value', () => {})
+  emitter.on('removeListener', (name) => {
+    if (name === 'value') throw failure
+  })
+  emitter.on('newListener', (name) => {
+    if (name === 'value') emitter.removeAllListeners(name)
+  })
+  t.exception(() => emitter.on('value', () => {}), failure)
+  emitter.removeAllListeners('newListener')
+  emitter.removeAllListeners('removeListener')
+  t.alike(emitter.eventNames(), [])
+})
