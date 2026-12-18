@@ -1,3 +1,4 @@
+// Modified 2026-12-18: keep listener bookkeeping valid across notifications.
 const errors = require('./lib/errors')
 
 const EVENTS = Symbol('bare.events.listeners')
@@ -17,9 +18,7 @@ class EventListener {
   }
 
   append(ctx, name, fn, once) {
-    this.count++
-    ctx._newListener(name, fn)
-    ctx.emit('newListener', name, fn) // Emit BEFORE adding
+    this.willAdd(ctx, name, fn)
 
     const l = new EventListenerEntry(fn, once)
 
@@ -28,14 +27,24 @@ class EventListener {
   }
 
   prepend(ctx, name, fn, once) {
-    this.count++
-    ctx._newListener(name, fn)
-    ctx.emit('newListener', name, fn) // Emit BEFORE adding
+    this.willAdd(ctx, name, fn)
 
     const l = new EventListenerEntry(fn, once)
 
     if (this.list.length === 0) this.list = [l]
     else this.list.unshift(l)
+  }
+
+  willAdd(ctx, name, fn) {
+    // Reserve the entry while notifications can reenter the emitter.
+    this.count++
+    try {
+      ctx._newListener(name, fn)
+      ctx.emit('newListener', name, fn) // Emit BEFORE adding
+    } catch (err) {
+      if (--this.count === 0) delete ctx[EVENTS][name]
+      throw err
+    }
   }
 
   remove(ctx, name, fn) {
@@ -49,26 +58,23 @@ class EventListener {
 
     this.list.splice(i, 1)
 
-    if (this.count === 1) delete ctx[EVENTS][name]
+    if (--this.count === 0) delete ctx[EVENTS][name]
 
     ctx._removeListener(name, fn)
     ctx.emit('removeListener', name, fn) // Emit AFTER removing
-
-    this.count--
   }
 
   removeAll(ctx, name) {
     const list = [...this.list]
     this.list = []
 
-    if (this.count === list.length) delete ctx[EVENTS][name]
+    this.count -= list.length
+    if (this.count === 0) delete ctx[EVENTS][name]
 
     for (let i = list.length - 1; i >= 0; i--) {
       ctx._removeListener(name, list[i].fn)
       ctx.emit('removeListener', name, list[i].fn) // Emit AFTER removing
     }
-
-    this.count -= list.length
   }
 
   emit(ctx, name, ...args) {
